@@ -1,0 +1,57 @@
+[Unit]
+Description=EuroJackCoin seed (wezel wejsciowy sieci)
+After=network-online.target
+Wants=network-online.target
+# Nie restartuj bez konca, ale tez nie poddawaj sie po kilku awariach (od 0.9): seed to jedyny punkt wejscia
+# do sieci - po 15 awariach w 15 minutach systemd poddaje sie i zostawia blad w logu.
+StartLimitIntervalSec=900
+StartLimitBurst=15
+
+[Service]
+Type=simple
+User=ejc
+# Pamiec (15.12.2026): jedna arena malloc zamiast do 8 - na jednym rdzeniu VPS dodatkowe areny tylko trzymaja nieoddana pamiec.
+Environment=MALLOC_ARENA_MAX=1
+ExecStart=/opt/ejc-seed/ejc_seed --port 1700 --katalog /var/lib/ejc-seed
+Restart=on-failure
+RestartSec=10
+# Kod 1 = blad uzycia albo uszkodzony plik danych: ponowne uruchomienie nic nie zmieni,
+# tylko zapetla restarty co 10 s. Awarie (crash, sygnal) nadal sa restartowane.
+RestartPreventExitStatus=1
+
+# Utwardzenie: seed slucha w internecie i parsuje dane od obcych, a nie potrzebuje niczego
+# poza swoim katalogiem danych i siecia.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ejc-seed
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+# Limity zasobow: bez nich jeden zly pakiet moze zjesc cala pamiec VPS (OOM-killer zabilby tez sshd).
+# MemoryHigh (od 0.9): przed twardym limitem system zaczyna dociskac proces (odzysk pamieci), zamiast od razu
+# go zabijac. CPUQuota zostawia czesc jedynego rdzenia VPS dla sshd.
+MemoryHigh=500M
+MemoryMax=700M
+CPUQuota=80%
+TasksMax=256
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

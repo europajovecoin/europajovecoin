@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=EuropaJoveCoin
+Comment=EuropaJoveCoin wallet and miner
+Comment[pl]=Portfel i koparka EuropaJoveCoin
+Exec=EuroJackCoin_GUI
+Icon=eurojackcoin
+Categories=Finance;Network;
+Terminal=false

@@ -1,0 +1,35 @@
+# Build output
+build/
+*.o
+*.obj
+*.exe
+*.qm
+ejc_seed
+dystrybucja/
+
+# Third-party binaries are NOT stored here (see docs/BUILDING.md): download libsodium and put it under third_party/
+third_party/
+
+# Node state / wallet files - never commit these
+blockchain.dat
+moj_portfel.dat
+wezly.dat
+seedy.dat
+przelewy_oczekujace.dat
+nazwa_uzytkownika.txt
+jezyk.txt
+*.dat.*
+*.dat~
+*.bak
+*.wallet
+*.lock
+*.tmp
+*.uszkodzony.*
+data/
+dane/
+
+# IDE
+.vs/
+.vscode/
+.qtcreator/
+CMakeLists.txt.user*
