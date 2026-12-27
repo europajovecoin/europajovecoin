@@ -17,6 +17,10 @@ echo "== 1/3 unit tests (node lists, nicknames)"
 $CXX $FL test_jednostkowe.cpp $CORE/wezly.cpp -o "$T/unit"
 "$T/unit"
 
+echo "== 1b/3 seed signature tests (podpis_seeda)"
+$CXX $FL test_podpis.cpp $CORE/podpis_seeda.cpp -lsodium -o "$T/podpis"
+"$T/podpis"
+
 echo "== 2/3 wallet tests"
 $CXX $FL test_portfel.cpp $CORE/portfel.cpp $CORE/hex_utils.cpp -lsodium -o "$T/wallet"
 ( cd "$T" && ./wallet . | grep -v "^---\|icacls\|^$" )

@@ -74,8 +74,10 @@ bash tests/run_all.sh
 * Brak opłat i pełnej puli transakcji: oczekujące przelewy czekają w małej poczekalni przekazywanej między seedami
   i węzłami, bez kolejności ważności, a dopóki przelew nie jest przykryty kilkoma blokami, reorganizacja łańcucha
   może go jeszcze cofnąć.
-* Protokół nie jest szyfrowany ani uwierzytelniany; ktoś w środku połączenia może gubić lub zmieniać dane
-  poza łańcuchem (lista „kto jest w sieci", adresy węzłów). Sam łańcuch jest zawsze w pełni sprawdzany.
+* Protokół nie jest szyfrowany, a między zwykłymi węzłami nie jest uwierzytelniany; ktoś w środku połączenia może
+  gubić lub zmieniać dane poza łańcuchem (lista „kto jest w sieci", adresy węzłów). Od 0.37 odpowiedzi wbudowanego
+  seeda są podpisane (docs/PROTOCOL.md), więc program 0.37 nie ufa od niego sfałszowanej liście węzłów ani liście
+  obecnych. Sam łańcuch jest zawsze w pełni sprawdzany.
 * Jeden wbudowany seed, brak seedów DNS.
 * Cały łańcuch leży w pamięci - problem po kilkuset tysiącach bloków.
 * Fraza odzyskiwania to uproszczona wersja BIP-39 (bez słowa kontrolnego i bez PBKDF2).

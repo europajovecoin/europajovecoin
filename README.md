@@ -88,8 +88,10 @@ Details: [docs/CONSENSUS.md](docs/CONSENSUS.md) and [docs/PROTOCOL.md](docs/PROT
   not a network rule; a new node has only the checkpoints.
 * No fees and no full memory pool: pending transfers wait in a small queue relayed between seeds and nodes, with no
   prioritisation, and until a transfer is buried under several blocks a chain reorganisation can still undo it.
-* The wire protocol is neither encrypted nor authenticated; a man-in-the-middle can drop or alter
-  non-chain data (the "who is online" list, node addresses). The chain itself is always fully validated.
+* The wire protocol is not encrypted, and between ordinary nodes not authenticated; a man-in-the-middle can drop or alter
+  non-chain data (the "who is online" list, node addresses). Since 0.37 the answers of the built-in seed are signed
+  (see docs/PROTOCOL.md), so a program 0.37 does not trust a forged node list or "who is online" list from it. The chain
+  itself is always fully validated.
 * One built-in seed node; no DNS seeds.
 * The whole chain is kept in memory; this will become a problem after several hundred thousand blocks.
 * The recovery phrase is a simplified BIP-39 variant (no checksum word, no PBKDF2).

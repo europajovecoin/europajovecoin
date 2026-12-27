@@ -133,7 +133,8 @@ inline const long long ODSTEP_PIECZATKI = EJC_TEST_ODSTEP_PIECZATKI;
 // zmieniaja zasady konsensusu albo to, komu program ufa. CMake ustawia EJC_WYDANIE, chyba ze podano -DEJC_TESTOWY=ON.
 #if defined(EJC_WYDANIE) && (EJC_TEST_CZAS_BLOKU != 60 || EJC_TEST_OKNO != 60 || EJC_TEST_TRUDNOSC_STARTOWA != 128 \
     || EJC_TEST_WYSOKOSC_MEDIANY != 3000 || EJC_TEST_CZAS_AKTYWACJI != 1798761600LL || defined(EJC_TEST_CHECKPOINT_WYSOKOSC) \
-    || EJC_TEST_GLEBOKOSC_PIECZATKI != 1440 || EJC_TEST_ODSTEP_PIECZATKI != 60 || defined(EJC_TEST_SEED_PORT))
+    || EJC_TEST_GLEBOKOSC_PIECZATKI != 1440 || EJC_TEST_ODSTEP_PIECZATKI != 60 || defined(EJC_TEST_SEED_PORT) \
+    || defined(EJC_TEST_SEED_KLUCZ))
 #error "Wydanie (EJC_WYDANIE) nie moze byc budowane z testowymi makrami EJC_TEST_* - zmienilyby zasady sieci."
 #endif
 
@@ -162,14 +163,26 @@ inline const std::string HASH_GENEZY_STAREJ_SIECI =
 // uruchomienia, bez recznego wpisywania adresu. Uzytkownik nie moze ich usunac.
 // Tylko adresy IP (siec nie rozwiazuje nazw domen) - zmiana IP serwera wymaga
 // nowej wersji programu.
+//
+// kluczPodpisu (od 0.37): klucz PUBLICZNY, ktorym ten seed podpisuje swoje odpowiedzi (Ed25519, 64 znaki hex
+// z `ejc_seed --generuj-klucz`; patrz podpis_seeda.h). Pusty ("") = seed nie ma jeszcze klucza w tej wersji:
+// program zachowuje sie wtedy jak dawniej (nie dopisuje numeru zapytania i niczego nie sprawdza). Gdy klucz
+// jest wpisany, odpowiedz tego seeda bez waznego podpisu nie jest wiarygodna (program nie bierze z niej listy
+// wezlow ani listy obecnych i nie stawia na jej podstawie pieczatki, ale bloki nadal przyjmuje po wlasnej kontroli).
+// Klucza NIE zmieniamy po wydaniu bez nowej wersji programu - stary program o nowym kluczu nie wie.
 struct WbudowanySeed {
     const char* ip;
     int port;
+    const char* kluczPodpisu;
 };
 inline constexpr WbudowanySeed WBUDOWANE_SEEDY[] = {
 #ifdef EJC_TEST_SEED_PORT
-    { "127.0.0.1", EJC_TEST_SEED_PORT },   // TYLKO testy (wydanie z tym makrem sie nie zbuduje)
+  #ifdef EJC_TEST_SEED_KLUCZ
+    { "127.0.0.1", EJC_TEST_SEED_PORT, EJC_TEST_SEED_KLUCZ },   // TYLKO testy (wydanie z tym makrem sie nie zbuduje)
+  #else
+    { "127.0.0.1", EJC_TEST_SEED_PORT, "" },   // TYLKO testy
+  #endif
 #else
-    { "85.255.1.210", 1700 },   // seed projektu (serwer VPS), od 06.11.2026
+    { "85.255.1.210", 1700, "7ff82e0f236c3904035f1bd07f1474454851d9c388719f8a24d1f19bc37babf8" },   // seed projektu (serwer VPS), od 06.11.2026; klucz publiczny podpisu odpowiedzi (seed 0.15, 27.12.2026)
 #endif
 };

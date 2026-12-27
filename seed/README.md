@@ -5,6 +5,12 @@ relays what it receives and synchronises with other nodes every 60 seconds. It *
 **does not mine**. It speaks the same protocol as the desktop program (see `../docs/PROTOCOL.md`) and uses the same
 core code (`../core`).
 
+New in seed 0.15 (does not change the chain rules): **signed answers.** If the data directory contains `klucz_podpisu.dat`
+(created once with `./ejc_seed --generuj-klucz --katalog DIR`; it is secret, owner-only, never overwritten, never
+commit or copy it), the seed signs its `ODP` and `OBECNI` answers when the request asks for it. The command prints the
+**public** key; it goes into `kluczPodpisu` of that seed in `core/konfiguracja.h`. Without the file the seed works as
+before and logs a warning; programs 0.37 then do not trust its node list. Details: `../docs/PROTOCOL.md`.
+
 New in seed 0.10-0.14 (none of it changes the chain rules):
 
 * **Transfer queue.** The seed accepts signed transfers (for example from a phone wallet that does not mine) and

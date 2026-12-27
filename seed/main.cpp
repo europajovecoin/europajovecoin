@@ -29,7 +29,12 @@
 #include <thread>
 #include <vector>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include "blockchain.h"
+#include "podpis_seeda.h"
 #include "siec.h"
 #include "synchronizacja.h"
 #include "wezly.h"
@@ -43,9 +48,12 @@ namespace {
     const char* PLIK_SEEDOW   = "seedy.dat";
     const int   CO_ILE_SYNCHRONIZACJA_S = 60;
     const char* PLIK_ADRESU_KOPACZA = "adres_kopacza.txt";
+    // Klucz podpisu odpowiedzi (od 0.15): tajne ziarno Ed25519 (64 znaki hex) i jego klucz publiczny do wpisania w konfiguracja.h.
+    const char* PLIK_KLUCZA_PODPISU = "klucz_podpisu.dat";
+    const char* PLIK_KLUCZA_PUBLICZNEGO = "klucz_podpisu_publiczny.txt";
     // Ile przelewow z poczekalni seed wklada do jednego bloku (limit sieci to 100 razem z nagroda).
     const size_t MAKS_PRZELEWOW_W_BLOKU_SEEDA = 20;
-    const char* WERSJA_SEEDA  = "0.14"; // 0.14 = automatyczna pieczatka (pieczatka.dat); 0.13 = checkpoint blok 45600; 0.12 =wymiana przelewow z innymi wezlami (poczekalnia nie tylko na seedzie); 0.11 = kopie przelewy z poczekalni (gdy jest adres_kopacza.txt); 0.10 = poczekalnia przelewow (wiadomosci PRZELEW i OCZEKUJACE, od GUI 0.31); 0.9 = odpornosc na ataki zasobowe (limity ramek wg typu, parser scisly, limit szybkosci), start odporny na zly zegar/uszkodzony plik; 0.8 = rdzen z GUI 0.26
+    const char* WERSJA_SEEDA  = "0.15"; // 0.15 = podpisy odpowiedzi seeda (klucz_podpisu.dat, --generuj-klucz; podpisuje tylko, gdy zapytanie ma numer LOS - stare programy dostaja te same bajty co dawniej); 0.14 = automatyczna pieczatka (pieczatka.dat); 0.13 = checkpoint blok 45600; 0.12 =wymiana przelewow z innymi wezlami (poczekalnia nie tylko na seedzie); 0.11 = kopie przelewy z poczekalni (gdy jest adres_kopacza.txt); 0.10 = poczekalnia przelewow (wiadomosci PRZELEW i OCZEKUJACE, od GUI 0.31); 0.9 = odpornosc na ataki zasobowe (limity ramek wg typu, parser scisly, limit szybkosci), start odporny na zly zegar/uszkodzony plik; 0.8 = rdzen z GUI 0.26
 
     atomic<bool> zatrzymaj{false};
 
@@ -96,10 +104,61 @@ namespace {
     void pokazPomoc() {
         cout << "EuroJackCoin seed " << WERSJA_SEEDA << "\n"
              << "Uzycie: ejc_seed [--port N] [--katalog SCIEZKA] [--seed IP:PORT ...]\n"
+             << "        ejc_seed --generuj-klucz [--katalog SCIEZKA]\n"
              << "  --port N           port nasluchu TCP (domyslnie 1700)\n"
              << "  --katalog SCIEZKA  katalog na dane (domyslnie biezacy)\n"
              << "  --seed IP:PORT     inny seed do synchronizacji (mozna powtarzac;\n"
-             << "                     zapamietywany w seedy.dat)\n";
+             << "                     zapamietywany w seedy.dat)\n"
+             << "  --generuj-klucz    tworzy klucz podpisu odpowiedzi (klucz_podpisu.dat, tajny) i wypisuje\n"
+             << "                     klucz PUBLICZNY do wpisania w konfiguracja.h; nie nadpisuje istniejacego\n";
+    }
+
+    // Ziarno klucza podpisu z pliku klucz_podpisu.dat (jedna linia, 64 znaki hex, male litery).
+    // `jest` = plik istnieje; zwraca puste, gdy brak pliku albo zly format.
+    string wczytajZiarnoPodpisu(bool& jest) {
+        ifstream plik(PLIK_KLUCZA_PODPISU);
+        jest = plik.is_open();
+        string linia;
+        if (!jest || !getline(plik, linia)) return "";
+        while (!linia.empty() && isspace((unsigned char)linia.back())) linia.pop_back();
+        size_t poczatek = 0;
+        while (poczatek < linia.size() && isspace((unsigned char)linia[poczatek])) poczatek++;
+        linia = linia.substr(poczatek);
+        if (linia.size() != 64) return "";
+        for (char c : linia) {
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return "";
+        }
+        return linia;
+    }
+
+    // --generuj-klucz: tworzy NOWY klucz podpisu. Plik tajny powstaje z uprawnieniami 0600 (tylko wlasciciel) i
+    // NIGDY nie nadpisuje istniejacego: nowy klucz oznaczalby, ze programy z wpisanym starym przestana ufac seedowi.
+    int generujKlucz() {
+        if (filesystem::exists(PLIK_KLUCZA_PODPISU)) {
+            cerr << "Plik " << PLIK_KLUCZA_PODPISU << " juz istnieje - nie nadpisuje go.\n"
+                 << "(Nowy klucz oznacza, ze programy z wpisanym starym kluczem przestana ufac odpowiedziom tego seeda.\n"
+                 << " Jesli naprawde chcesz nowy, skasuj najpierw ten plik recznie.)\n";
+            return 1;
+        }
+        string ziarno, publiczny;
+        if (!podpisSeeda::wygenerujZiarno(ziarno) || !podpisSeeda::kluczPublicznyZZiarna(ziarno, publiczny)) {
+            cerr << "Nie udalo sie wygenerowac klucza (libsodium).\n";
+            return 1;
+        }
+        const int fd = ::open(PLIK_KLUCZA_PODPISU, O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (fd < 0) { cerr << "Nie moge utworzyc pliku " << PLIK_KLUCZA_PODPISU << ".\n"; return 1; }
+        const string tresc = ziarno + "\n";
+        const bool zapisano = ::write(fd, tresc.data(), tresc.size()) == (ssize_t)tresc.size();
+        ::close(fd);
+        if (!zapisano) {
+            ::unlink(PLIK_KLUCZA_PODPISU);
+            cerr << "Nie udalo sie zapisac pliku " << PLIK_KLUCZA_PODPISU << " (dysk pelny?).\n";
+            return 1;
+        }
+        { ofstream pub(PLIK_KLUCZA_PUBLICZNEGO, ios::trunc); pub << publiczny << "\n"; }
+        cout << "Utworzono " << PLIK_KLUCZA_PODPISU << " (TAJNY - nie kopiowac, nie wysylac, nie pokazywac).\n"
+             << "Klucz PUBLICZNY (do konfiguracja.h, pole kluczPodpisu seeda):\n" << publiczny << "\n";
+        return 0;
     }
 
     // Adres nagrody za kopanie z pliku adres_kopacza.txt: 64 znaki hex (male litery), PUBLICZNY adres portfela.
@@ -232,6 +291,7 @@ int main(int argc, char* argv[]) {
     int port = 1700;
     string katalog;
     vector<string> noweSeedy;
+    bool tylkoGenerujKlucz = false;
 
     for (int i = 1; i < argc; i++) {
         string a = argv[i];
@@ -246,6 +306,8 @@ int main(int argc, char* argv[]) {
             katalog = argv[++i];
         } else if (a == "--seed") {
             noweSeedy.push_back(argv[++i]);
+        } else if (a == "--generuj-klucz") {
+            tylkoGenerujKlucz = true;
         } else if (a == "--help" || a == "-h") {
             pokazPomoc();
             return 0;
@@ -262,6 +324,8 @@ int main(int argc, char* argv[]) {
         filesystem::current_path(katalog, blad);
         if (blad) { cerr << "Nie moge wejsc do katalogu " << katalog << ": " << blad.message() << "\n"; return 1; }
     }
+
+    if (tylkoGenerujKlucz) return generujKlucz();
 
     signal(SIGINT, naSygnal);
     signal(SIGTERM, naSygnal);
@@ -280,6 +344,22 @@ int main(int argc, char* argv[]) {
     if (!inicjalizujSiec()) { cerr << "Nie udalo sie zainicjalizowac sieci.\n"; return 1; }
 
     log("EuroJackCoin seed " + string(WERSJA_SEEDA) + ", katalog danych: " + filesystem::current_path().string());
+
+    // Podpisy odpowiedzi (od 0.15). Brak albo zly plik klucza NIE zatrzymuje seeda (dostepnosc jest wazniejsza):
+    // seed odpowiada wtedy jak dawniej, a programy 0.37+ nie ufaja takim odpowiedziom w listach wezlow i obecnych.
+    {
+        bool plikJest = false;
+        const string ziarno = wczytajZiarnoPodpisu(plikJest);
+        if (!plikJest) {
+            log("UWAGA: brak pliku " + string(PLIK_KLUCZA_PODPISU) + " - seed NIE podpisuje odpowiedzi (utworz klucz: ejc_seed --generuj-klucz).");
+        } else if (!podpisSeeda::ustawKluczPodpisu(ziarno)) {
+            log("BLAD: plik " + string(PLIK_KLUCZA_PODPISU) + " ma zly format (oczekiwane 64 znaki hex) - seed NIE podpisuje odpowiedzi.");
+        } else {
+            string publiczny;
+            podpisSeeda::kluczPublicznyZZiarna(ziarno, publiczny);
+            log("Podpisywanie odpowiedzi wlaczone, klucz publiczny: " + publiczny);
+        }
+    }
 
     // Pierwsze uruchomienie: zapisujemy sama geneze, zeby plik lancucha istnial.
     {

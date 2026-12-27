@@ -55,6 +55,10 @@ set(PROJECT_SOURCES
 
         ${CORE_DIR}/sha256.h
 
+        ${CORE_DIR}/podpis_seeda.cpp
+
+        ${CORE_DIR}/podpis_seeda.h
+
         ${CORE_DIR}/transakcja.cpp
 
         ${CORE_DIR}/transakcja.h

@@ -8,7 +8,7 @@ LDFLAGS  ?= -pie -Wl,-z,relro,-z,now
 LDLIBS    = -lsodium -pthread
 
 CORE     = ../core
-CORE_SRC = blockchain blok hex_utils kwoty portfel sha256 siec synchronizacja transakcja wezly zapis
+CORE_SRC = blockchain blok hex_utils kwoty podpis_seeda portfel sha256 siec synchronizacja transakcja wezly zapis
 OBJ      = build/main.o $(CORE_SRC:%=build/%.o)
 
 ejc_seed: $(OBJ)

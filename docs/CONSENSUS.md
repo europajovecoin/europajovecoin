@@ -123,8 +123,10 @@ the chain contradicts the previous seal.
 * **No reward maturity.** Rewards can be spent immediately, so a reorganisation can invalidate spent rewards.
 * **No transaction expiry.** A signed transaction that was never mined stays valid forever.
 * **No network identifier in signatures** (see above).
-* **Unencrypted, unauthenticated transport.** Everything except the chain (node lists, the "who is online"
-  list served by seeds, LAN announcements) can be forged by a man-in-the-middle or by any peer. Nicknames are
+* **Unencrypted transport, authenticated only for the built-in seed.** Everything except the chain (node lists, the
+  "who is online" list, LAN announcements) can be forged by a man-in-the-middle or by any peer. Since 0.37 the answers
+  of a built-in seed that has a signing key are signed and a program 0.37 rejects forged ones (docs/PROTOCOL.md);
+  older programs, other nodes and seeds added by the user are not covered. Nicknames are
   not proof of identity: always compare the full address before sending.
 * **One built-in seed**, no DNS seeds; a new node that can reach only an attacker's seed sees only that
   attacker's chain until checkpoints say otherwise.

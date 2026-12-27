@@ -2,7 +2,7 @@
 
 Source of truth: `core/siec.cpp` (transport), `core/synchronizacja.cpp` (messages), `core/zapis.cpp`
 (block text format), `core/wezly.cpp` (node lists). Everything is text; there is no encryption and no peer
-authentication. The protocol marker `EJC4` and the message names (Polish words) did not change with the
+authentication (the only exception: the signed answers of a seed that has a signing key, see "Seed signatures" below). The protocol marker `EJC4` and the message names (Polish words) did not change with the
 rename to EuropaJoveCoin; a node that does not know a message simply gives an empty answer.
 
 ## Transport
@@ -76,6 +76,31 @@ A node that opted in ("show me") sends its key and nickname (at most 32 characte
 invisible and direction-changing characters removed). Entries expire after 10 minutes; the list holds at most 500
 sessions (4 per address) and answers with at most 200 visible entries. Addresses are never published. **Nicknames
 are not authenticated.**
+
+### Seed signatures (since program 0.37 / seed 0.15)
+
+A seed that has a signing key (Ed25519; the public key is compiled into the program next to the seed address,
+`kluczPodpisu` in `core/konfiguracja.h`) signs its `ODP` and `OBECNI` answers **when the request asks for it**:
+
+```
+<request ...>
+LOS <32 lowercase hex>\n                  last line of the request: a random number chosen by the client
+<answer ...>
+PODPIS <128 lowercase hex>\n              last line of the answer: Ed25519 signature
+```
+
+The signed message is `"EJC4-PODPIS-SEEDA-1\n" + <LOS> + "\n" + SHA-256(<answer without the PODPIS line>)`. The `LOS`
+line binds the answer to this one request, so an old answer cannot be replayed. Without a `LOS` line the seed answers
+exactly as before (byte for byte), so programs before 0.37 notice nothing; a node that does not know `LOS` treats it as
+an unparseable node-list line and ignores it.
+
+A program 0.37 sends `LOS` only to a built-in seed that has a key in `core/konfiguracja.h`. If the answer has no valid
+signature (old seed, wrong key, answer altered or replayed on the way, signature cut off) the program does **not**
+use that answer's node list, does not show its "who is online" list and does not place a local seal on its basis. It
+still accepts blocks from it, because every block is validated by the program itself (proof of work, rules,
+checkpoints, seal) - so a seed outage or a lost key does not cut the program off from the network. Other nodes and
+seeds added by the user are not signed and are treated as before. Not covered: `PRZELEWODP`/`PRZELEWY` answers
+(transfers are signed by their senders), traffic between ordinary nodes, and the privacy of the connection.
 
 ### PRZELEW / OCZEKUJACE - transfer queue (since 0.31)
 

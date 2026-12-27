@@ -3,6 +3,15 @@
 The program was called EuroJackCoin until 0.32 and is called EuropaJoveCoin since 0.33. File names, the program's
 executable name and the genesis block text keep the old name (the genesis text is part of the consensus rules).
 
+## 0.37 (desktop) / seed 0.15 - 2026-12-27
+
+* Signed seed answers: a seed with a signing key signs its `ODP` and `OBECNI` answers when the request ends with a
+  random `LOS` line; a program 0.37 does not trust the node list, the "who is online" list or a seal confirmation of a
+  built-in seed whose answer has no valid signature (blocks are still accepted after the program's own validation).
+  Fully backward compatible: without `LOS` a seed answers byte for byte as before, and older programs ignore the extra
+  request line. New seed option `--generuj-klucz` creates the key file (`klucz_podpisu.dat`, owner-only).
+  Details: docs/PROTOCOL.md, "Seed signatures".
+
 ## 0.36 (desktop) / seed 0.14 - 2026-12-20
 
 * Installers (Windows 10/11 and Windows 7): the installer looks for leftovers of earlier versions (program files,

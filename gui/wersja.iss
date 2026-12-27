@@ -2,4 +2,4 @@
 ; oraz odczytywane przez zbuduj_instalator*.bat. Podbij przed kazda nowa
 ; kompilacja, ktora ma zostac w archiwum (dystrybucja\). Instalatory zapisuja
 ; sie jako EuropaJoveCoin_Setup_<wersja>.exe i nie nadpisuja starszych.
-#define MyAppVersion "0.36"
+#define MyAppVersion "0.37"

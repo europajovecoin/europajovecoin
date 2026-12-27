@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <climits>
 #include "konfiguracja.h"
+#include "podpis_seeda.h"
 #include "siec.h"
 #include "zapis.h"
 #include "wezly.h"
@@ -284,6 +285,11 @@ namespace {
         long long liczbaBlokow = 0;
         string bloki;
         string daneWezlow;
+        // Od 0.37: odpowiedz wbudowanego seeda, ktory ma klucz podpisu w konfiguracja.h (seedZKluczem), musi miec
+        // wazny podpis (podpisDobry). Inne wezly nie podpisuja - dla nich oba pola zostaja false.
+        bool seedZKluczem = false;
+        bool podpisDobry = false;
+        bool niewiarygodna() const { return seedZKluczem && !podpisDobry; }
     };
 
     bool rozpakujOdpowiedz(const string& tekst, OdpowiedzSieci& o) {
@@ -700,8 +706,8 @@ namespace {
     }
 
     // ---- strona SERWERA (listener) ----
-    string obsluzPakiet(const string& pakiet, Blockchain& mojLancuch, int port, const string& plikLancucha,
-                        const string& plikWezlow, const string& kluczWlasciciela) {
+    string obsluzPakietBezPodpisu(const string& pakiet, Blockchain& mojLancuch, int port, const string& plikLancucha,
+                                  const string& plikWezlow, const string& kluczWlasciciela) {
         Czytnik cz(pakiet);
         string l;
         if (!cz.linia(l) || l != WERSJA_PROTOKOLU) return "";
@@ -817,19 +823,68 @@ namespace {
         return "";
     }
 
+    // Seed z kluczem podpisu (od seeda 0.15 / programu 0.37): gdy zapytanie konczy sie wierszem "LOS <numer>", odpowiedz
+    // ODP albo OBECNI dostaje na koncu podpis. Bez wiersza LOS (kazdy stary program) odpowiedz jest DOKLADNIE ta sama
+    // co dawniej. Program na komputerze nie ma klucza podpisu, wiec nigdy nie podpisuje.
+    string obsluzPakiet(const string& pakiet, Blockchain& mojLancuch, int port, const string& plikLancucha,
+                        const string& plikWezlow, const string& kluczWlasciciela) {
+        string odpowiedz = obsluzPakietBezPodpisu(pakiet, mojLancuch, port, plikLancucha, plikWezlow, kluczWlasciciela);
+        if (odpowiedz.empty() || !podpisSeeda::czyMamKluczPodpisu()) return odpowiedz;
+        const bool doPodpisu = odpowiedz.compare(0, 9, "EJC4\nODP\n") == 0 || odpowiedz.compare(0, 12, "EJC4\nOBECNI\n") == 0;
+        string los;
+        if (doPodpisu && podpisSeeda::losZZapytania(pakiet, los)) podpisSeeda::dopiszPodpis(odpowiedz, los);
+        return odpowiedz;
+    }
+
     // ---- strona KLIENTA ----
     enum class KodWymiany { Blad, StaryProtokol, Ok };
 
+    // Klucz publiczny podpisu wbudowanego seeda ip:port (od 0.37). Pusty = to nie jest wbudowany seed albo seed nie
+    // ma jeszcze klucza w konfiguracja.h - wtedy niczego nie podpisujemy ani nie sprawdzamy (zachowanie jak dawniej).
+    string kluczPodpisuWbudowanegoSeeda(const string& ip, int port) {
+        for (const WbudowanySeed& s : WBUDOWANE_SEEDY) {
+            if (ip == s.ip && port == s.port && s.kluczPodpisu != nullptr) return s.kluczPodpisu;
+        }
+        return "";
+    }
+
     // Jedna wymiana: wysyla `zapytanie`, odbiera i rozpakowuje odpowiedz.
+    // Wobec wbudowanego seeda z kluczem dopisuje do zapytania losowy numer i sprawdza podpis odpowiedzi (od 0.37).
+    // Odpowiedz bez waznego podpisu NIE jest wiarygodna: nie bierzemy z niej listy wezlow (mozna by nia podmienic
+    // adresy w naszej liscie), a wolajacy nie moze na niej opierac pieczatki (patrz `niewiarygodna`). Bloki z takiej
+    // odpowiedzi przyjmujemy dalej - kazdy blok sprawdzamy sami (dowod pracy, zasady, checkpointy, pieczatka).
     KodWymiany wymien(const string& ip, int port, const string& zapytanie, OdpowiedzSieci& odp,
                       const string& plikWezlow, int mojPort) {
+        const string kluczSeeda = kluczPodpisuWbudowanegoSeeda(ip, port);
+        string los, doWyslania;
+        const string* wysylane = &zapytanie;
+        if (!kluczSeeda.empty()) {
+            los = podpisSeeda::noweLos();
+            if (los.empty()) return KodWymiany::Blad; // brak losowosci - nie wysylamy nic
+            doWyslania = podpisSeeda::dopiszLos(zapytanie, los);
+            wysylane = &doWyslania;
+        }
         string surowa;
-        if (!polaczWymienDane(ip, port, zapytanie, surowa)) return KodWymiany::Blad;
+        if (!polaczWymienDane(ip, port, *wysylane, surowa)) return KodWymiany::Blad;
         // Wezel, ktory przyjal polaczenie i milczy (albo odciety limitem), to NIE "stary protokol" - dawniej
         // dostawal za to zerowa kare i blokowal kazdy cykl na 15+ s; teraz wpada w normalne wycofywanie.
         if (surowa.empty()) return KodWymiany::Blad;
+        odp.seedZKluczem = !kluczSeeda.empty();
+        odp.podpisDobry = false;
+        if (odp.seedZKluczem) {
+            string tresc;
+            if (podpisSeeda::sprawdzOdpowiedz(surowa, los, kluczSeeda, &tresc) == podpisSeeda::WynikSprawdzenia::Dobry) {
+                odp.podpisDobry = true;
+                surowa.swap(tresc);
+            } else {
+                cout << "UWAGA: odpowiedz wbudowanego seeda " << ip << ":" << port
+                     << " nie ma waznego podpisu - nie ufam jej liscie wezlow.\n";
+            }
+        }
         if (!rozpakujOdpowiedz(surowa, odp)) return KodWymiany::StaryProtokol; // druga strona nie zna EJC4
-        zapamietajWezly(odp.daneWezlow, plikWezlow, mojPort);
+        // Niewiarygodny "INNASIEC" (ktos podszywa sie pod seed) nie moze nas przekonac, ze seed jest w innej sieci.
+        if (odp.niewiarygodna() && odp.status == "INNASIEC") return KodWymiany::Blad;
+        if (!odp.niewiarygodna()) zapamietajWezly(odp.daneWezlow, plikWezlow, mojPort);
         return KodWymiany::Ok;
     }
 
@@ -877,6 +932,9 @@ namespace {
             + HASH_GENEZY + "\n" + wezlyDoWyslania(plikWezlow);
         OdpowiedzSieci odp;
         if (wymien(ip, port, zapytanie, odp, plikWezlow, mojPort) != KodWymiany::Ok) return;
+        // Od 0.37: gdy seed ma klucz, "potwierdzenie" musi byc przez niego PODPISANE - inaczej ktos po drodze
+        // moglby nas przekonac, ze jego blok jest wspolny z seedem, i zamurowac nas na swojej odnodze.
+        if (odp.niewiarygodna()) return;
         if (odp.status != "OK" || odp.wspolny != cel) return;
         zapiszPieczatke(plikLancucha, cel, hash);
     }
@@ -1270,8 +1328,26 @@ bool zglosObecnosc(const string& adresIp, int port, const string& idSesji, bool 
     const bool pokaz = widoczny && Transakcja::czyHexMale(kluczPubliczny, 64) && !pseudonim.empty();
     string zapytanie = ZNACZNIK_PROTOKOLU + "OBECNOSC\n" + idSesji + "\n" + (pokaz ? "1" : "0") + "\n"
                      + (pokaz ? kluczPubliczny : "-") + "\n" + (pokaz ? pseudonim : "-") + "\n";
+    // Od 0.37: wbudowany seed z kluczem podpisuje liste obecnych - bez waznego podpisu nie pokazujemy jej wcale
+    // (ktos po drodze mogl wpisac dowolnych "obecnych" albo zawyzyc licznik).
+    const string kluczSeeda = kluczPodpisuWbudowanegoSeeda(adresIp, port);
+    string los;
+    if (!kluczSeeda.empty()) {
+        los = podpisSeeda::noweLos();
+        if (los.empty()) return false;
+        zapytanie = podpisSeeda::dopiszLos(zapytanie, los);
+    }
     string surowa;
     if (!polaczWymienDane(adresIp, port, zapytanie, surowa)) return false;
+    if (!kluczSeeda.empty()) {
+        string tresc;
+        if (podpisSeeda::sprawdzOdpowiedz(surowa, los, kluczSeeda, &tresc) != podpisSeeda::WynikSprawdzenia::Dobry) {
+            if (!surowa.empty()) cout << "UWAGA: lista obecnych od wbudowanego seeda " << adresIp << ":" << port
+                                      << " nie ma waznego podpisu - pomijam.\n";
+            return false;
+        }
+        surowa.swap(tresc);
+    }
 
     Czytnik cz(surowa);
     string l;
