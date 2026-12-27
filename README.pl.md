@@ -15,6 +15,13 @@ i identyfikatorów w kodzie nadal go używa. [English version](README.md)
 > * Projekt **nie ma żadnego związku z loterią Eurojackpot** (wcześniejsza robocza nazwa zawierała „Eurojack"),
 >   jej organizatorami ani innymi właścicielami znaków towarowych.
 
+## Aktualności
+
+* **27.12.2026 - wersja 0.37:** wbudowany seed podpisuje teraz swoje odpowiedzi, więc nikt „po drodze" nie podmieni
+  listy węzłów ani nie sfałszuje potwierdzenia pieczątki. Zmiana jest w pełni wstecznie zgodna: starsze programy
+  działają jak dotąd. Zobacz [opis wydania i pliki do pobrania](https://github.com/europajovecoin/europajovecoin/releases/tag/v0.37)
+  oraz [historię zmian](CHANGELOG.md).
+
 ## Co tu jest
 
 * **Własny łańcuch bloków**: dowód pracy SHA-256, docelowo 1 blok na 60 s, korekta trudności co 60 bloków,

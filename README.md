@@ -15,6 +15,13 @@ identifiers in the code still use the old name. [Polski opis](README.pl.md)
 > * The project is **not affiliated with the Eurojackpot lottery** (an earlier working name contained "Eurojack"),
 >   any lottery operator, or any other trademark holder.
 
+## News
+
+* **2026-12-27 - version 0.37:** the built-in seed now signs its answers, so a man in the middle can no longer swap the
+  node list or fake the seal confirmation. Fully backward compatible: older programs keep working as before.
+  See the [release notes and downloads](https://github.com/europajovecoin/europajovecoin/releases/tag/v0.37)
+  and the [changelog](CHANGELOG.md).
+
 ## What is in here
 
 * **Own blockchain** - SHA-256 proof of work, 60-second target block time, difficulty retargeting every
